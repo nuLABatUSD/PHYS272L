@@ -52,6 +52,57 @@ def lin_fit(data):
 
     return hw_best, d_hw, E0_best, d_E0, chi_sq(x, y, s, 0, hw_best, E0_best)
 
+def quad_AB(x, y, s, AA, BB):
+    cc = np.zeros((len(AA), len(BB)))
+    for i in range(len(AA)):
+        for j in range(len(BB)):
+            c_arr = y - AA[i]* BB[j]*x**2 - BB[j]*x
+            dc = np.max(c_arr) - np.min(c_arr)
+            CC = np.linspace(np.min(c_arr)-dc, np.max(c_arr)+dc, 51)
+            vv = np.zeros(len(CC))
+            for k in range(len(vv)):
+                vv[k] = chi_sq(x, y, s, AA[i]*BB[j], BB[j], CC[k])
+            cc[i,j] = np.min(vv)
+
+    ind = np.unravel_index(np.argmin(cc), cc.shape)
+    bind = np.where(cc[ind[0],:] < np.min(cc)+1)[0]
+    aind = np.where(cc[:,ind[1]] < np.min(cc)+1)[0]
+
+    if len(aind) >= 10 and len(bind) >= 10:
+        return AA[ind[0]], 0.5*np.abs(AA[aind[-1]]-AA[aind[0]]), BB[ind[1]], 0.5*np.abs(BB[bind[-1]]-BB[bind[0]])
+
+    if len(aind) == 1:
+        da = AA[1]-AA[0]
+        AA = np.linspace(AA[aind[0]]-da, AA[aind[0]]+da, 51)
+    elif len(aind) < 10:
+        if aind[0] == 0:
+            low=0
+        else:
+            low=aind[0]-1
+        if aind[-1] == len(AA)-1:
+            high=len(AA)-1
+        else:
+            high=aind[-1]+1
+
+        AA = np.linspace(AA[low], AA[high], 51)
+
+    if len(bind) == 1:
+        db = BB[1]-BB[0]
+        BB = np.linspace(BB[bind[0]]-db, BB[bind[0]]+db, 51)
+    elif len(bind) < 10:
+        if bind[0] == 0:
+            low = 0
+        else:
+            low = bind[0]-1
+        if bind[-1] == len(BB)-1:
+            high = len(BB)-1
+        else:
+            high = bind[-1]+1
+        BB = np.linspace(BB[low], BB[high], 51)
+
+    return quad_AB(x, y, s, AA, BB)
+    
+    
 def quad_fit(data):
     x = data['v']+0.5
     y = data['energy']
@@ -66,45 +117,16 @@ def quad_fit(data):
     AA = np.linspace(0.5*a0, 1.5*a0, 51)
     BB = np.linspace(0.75*b0, 1.25*b0, 51)
     
-    cc = np.zeros((51, 51))
+    Abest, dA, Bbest, dB = quad_AB(x, y, s, AA, BB)
 
-    for i in range(51):
-        for j in range(51):
-            c_mean = np.mean(y - AA[i]* BB[j]*x**2 - BB[j]*x)
-            CC = np.linspace(0.75*c_mean, 1.25*c_mean, 25)
-            vv = np.zeros(25)
-            for k in range(25):
-                vv[k] = chi_sq(x, y, s, AA[i]*BB[j], BB[j], CC[k])
-            cc[i,j] = np.min(vv)
-            #print(cc[i,j], AA[i], BB[j], CC[np.argmin(vv)])
 
-    ai, bi = np.where(cc < np.min(cc)+25)
-    AA = np.linspace(np.min(AA[ai]), np.max(AA[ai]), 51)
-    BB = np.linspace(np.min(BB[bi]), np.max(BB[bi]), 51)
-
-    cc = np.zeros((51, 51))
-
-    for i in range(51):
-        for j in range(51):
-            c_mean = np.mean(y - AA[i]*BB[j]*x**2 - BB[j]*x)
-            CC = np.linspace(0.75*c_mean, 1.25*c_mean, 25)
-            vv = np.zeros(25)
-            for k in range(25):
-                vv[k] = chi_sq(x, y, s, AA[i]*BB[j], BB[j], CC[k])
-            cc[i,j] = np.min(vv)
-
-    ind = np.unravel_index(np.argmin(cc), cc.shape)
-
-    bind = np.where(cc[ind[0],:] < np.min(cc)+1)[0]
-    aind = np.where(cc[:,ind[1]] < np.min(cc)+1)[0]
-
-    c_mean = np.mean(y - AA[ind[0]]*BB[ind[1]]*x**2 - BB[ind[1]]*x)
+    c_mean = np.mean(y - Abest*Bbest*x**2 - Bbest*x)
     CC = np.linspace(0.75*c_mean, 1.25*c_mean, 25)
     chi = np.zeros(25)
     for i in range(25):
-        chi[i] = chi_sq(x, y, s, AA[ind[0]]*BB[ind[1]], BB[ind[1]], CC[i])
+        chi[i] = chi_sq(x, y, s, Abest*Bbest, Bbest, CC[i])
 
-    return AA[ind[0]], 0.5*np.abs(AA[aind[-1]]-AA[aind[0]]), BB[ind[1]], 0.5*np.abs(BB[bind[-1]]-BB[bind[0]]), CC[np.argmin(chi)], np.min(cc)
+    return Abest, dA, Bbest, dB, CC[np.argmin(chi)], np.min(chi)
 
 def data_fit(data, file_name=None):
     lf = lin_fit(data)
